@@ -10,7 +10,7 @@ import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.LineNumberFactory;
 
 import java.io.*;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 public class UI extends Application {
@@ -20,6 +20,7 @@ public class UI extends Application {
     private File currentFile;
     private File currentJavaFile;
     private Stage primaryStage;
+    private static Settings settings;
 
     @Override
     public void start(Stage stage) {
@@ -42,6 +43,9 @@ public class UI extends Application {
                 "ΑΚΕΡΑΙΕΣ", "ΠΡΑΓΜΑΤΙΚΕΣ",
                 "ΧΑΡΑΚΤΗΡΕΣ", "ΛΟΓΙΚΕΣ"
         );
+
+        settings = new Settings(Language.EN, true);
+        UILocaleClass.setLanguage(settings.getLanguage());
 
         this.primaryStage = stage;
         BorderPane root = new BorderPane();
@@ -76,25 +80,22 @@ public class UI extends Application {
 
                     if (startOfWord < endOfWord) {
                         String word = fullText.substring(startOfWord, endOfWord);
-                        boolean notTypeDec = false;
+                        boolean matchedKeyword = false;
 
                         for (String kw : KEYWORDS) {
                             if (kw.equalsIgnoreCase(word) && !kw.equals(word)) {
                                 codeArea.replaceText(startOfWord, endOfWord, kw);
                                 codeArea.moveTo(currentCaret);
-                                notTypeDec = true;
+                                matchedKeyword = true;
                                 break;
                             }
                         }
 
-                        if(notTypeDec)
-                        {
-                            for(String kwvar : VARIABLETYPES)
-                            {
-                                if (kwvar.equalsIgnoreCase(word) && !kwvar.equals(word))
-                                {
+                        if (matchedKeyword) {
+                            for (String kwvar : VARIABLETYPES) {
+                                if (kwvar.equalsIgnoreCase(word) && !kwvar.equals(word)) {
                                     codeArea.replaceText(startOfWord, endOfWord, kwvar + ":");
-                                    codeArea.moveTo(++currentCaret);
+                                    codeArea.moveTo(Math.min(currentCaret + 1, codeArea.getLength()));
                                     break;
                                 }
                             }
@@ -114,7 +115,7 @@ public class UI extends Application {
             consoleArea = new InteractiveConsole();
             consoleArea.setInputState(false);
         } catch (IOException e) {
-            throw new RuntimeException("Failed to initialize console streams.", e);
+            throw new RuntimeException(UILocaleClass.get(UILocaleClass.Text.CONSOLE_INIT_ERROR), e);
         }
 
         SplitPane splitPane = new SplitPane();
@@ -124,69 +125,116 @@ public class UI extends Application {
 
         root.setCenter(splitPane);
 
-        // 3. Setup Menus
+        // 3. Setup Menus (bound reactively to UILocaleClass)
         MenuBar menuBar = new MenuBar();
         menuBar.setUseSystemMenuBar(true);
-        Menu fileMenu = new Menu("File");
-        Menu runMenu = new Menu("Run");
 
-        MenuItem openItem = new MenuItem("Open");
-        openItem.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.META_DOWN));
+        Menu fileMenu = new Menu();
+        fileMenu.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.MENU_FILE));
+
+        Menu runMenu = new Menu();
+        runMenu.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.MENU_RUN));
+
+        Menu settingsMenu = new Menu();
+        settingsMenu.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.MENU_SETTINGS));
+
+        Menu devOptionsMenu = new Menu(); // todo remove for prod
+        devOptionsMenu.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.MENU_DEV));
+
+        MenuItem showJavaCode = new MenuItem(); // todo remove for prod
+        showJavaCode.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_SHOW_JAVA));
+        showJavaCode.setOnAction(e -> DeveloperTools.showJavaCode(currentJavaFile));
+        devOptionsMenu.getItems().addAll(showJavaCode);
+
+        MenuItem openItem = new MenuItem();
+        openItem.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_OPEN));
+        openItem.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
         openItem.setOnAction(e -> {
             currentFile = Backend.openFile(currentFile, primaryStage, codeArea);
         });
 
-        MenuItem saveItem = new MenuItem("Save");
-        saveItem.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.META_DOWN));
+        MenuItem saveItem = new MenuItem();
+        saveItem.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_SAVE));
+        saveItem.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         saveItem.setOnAction(e -> {
             currentFile = Backend.saveFile(currentFile, primaryStage, codeArea);
         });
 
-        MenuItem runItem = new MenuItem("Save & Run");
-        runItem.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCodeCombination.SHORTCUT_DOWN));
+        MenuItem runItem = new MenuItem();
+        runItem.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_RUN));
+        runItem.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN));
+
+        MenuItem runStepByStep = new MenuItem();
+        runStepByStep.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_RUN_STEP));
+        runStepByStep.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCodeCombination.ALT_DOWN, KeyCombination.SHORTCUT_DOWN));
+
         runItem.setOnAction(e -> {
+            File savedFile = Backend.saveFile(currentFile, primaryStage, codeArea);
+            if (savedFile == null) return; // User cancelled save
+            currentFile = savedFile;
+
             consoleArea.clearConsole();
             consoleArea.setInputState(true);
-
-            currentFile = Backend.saveFile(currentFile, primaryStage, codeArea);
-            //System.out.println("Auto Save");
             runItem.setDisable(true);
+            runStepByStep.setDisable(true);
 
             // Execute on a background thread to prevent UI freezing
             new Thread(() -> {
                 try {
-                    currentJavaFile = ProgramRunner.compileAndRun(currentFile);
-                }finally {
+                    currentJavaFile = ProgramRunner.compileAndRun(currentFile, settings.getLanguage());
+                } finally {
                     Platform.runLater(() -> {
                         runItem.setDisable(false);
-                        //System.out.println("\n--- Εκτέλεση Ολοκληρώθηκε ---");
+                        runStepByStep.setDisable(false);
                         consoleArea.setInputState(false); // <-- LOCK CONSOLE
                     });
                 }
             }).start();
         });
 
-        MenuItem runStepByStep = new MenuItem("Save & RunStepByStep");
-        runStepByStep.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCodeCombination.ALT_DOWN, KeyCombination.SHORTCUT_DOWN));
         runStepByStep.setOnAction(e -> {
             if (currentFile == null) return;
-            //consoleArea.clearConsole();
             new Thread(() -> {
-                ProgramRunner.compileAndRunStepByStep(currentFile);
+                ProgramRunner.compileAndRunStepByStep(currentFile, settings.getLanguage());
             }).start();
         });
 
-        Menu devOptionsMenu = new Menu("Developer Options");//todo remove for prod
-        MenuItem showJavaCode = new MenuItem("Show Generated Java Code");//todo remove for prod
-        showJavaCode.setOnAction(e -> {
-            DeveloperTools.showJavaCode(currentJavaFile);
+        MenuItem toggleLanguage = new MenuItem();
+        toggleLanguage.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_TOGGLE_LANG));
+        toggleLanguage.setOnAction(e -> {
+            Language next = (settings.getLanguage() == Language.EN) ? Language.GR : Language.EN;
+            settings.setLanguage(next);
+            UILocaleClass.setLanguage(next);
         });
+
+        MenuItem toggleDevMode = new MenuItem();
+        toggleDevMode.textProperty().bind(UILocaleClass.bind(
+                settings.isDevMode() ? UILocaleClass.Text.ITEM_DEV_OFF : UILocaleClass.Text.ITEM_DEV_ON
+        ));
+        toggleDevMode.setOnAction(e -> {
+            boolean newState = !settings.isDevMode();
+            settings.setDevMode(newState);
+            toggleDevMode.textProperty().bind(UILocaleClass.bind(
+                    newState ? UILocaleClass.Text.ITEM_DEV_OFF : UILocaleClass.Text.ITEM_DEV_ON
+            ));
+            if (newState) {
+                if (!menuBar.getMenus().contains(devOptionsMenu)) {
+                    menuBar.getMenus().add(devOptionsMenu);
+                }
+            } else {
+                menuBar.getMenus().remove(devOptionsMenu);
+            }
+        });
+        settingsMenu.getItems().addAll(toggleLanguage, toggleDevMode);
 
         fileMenu.getItems().addAll(openItem, saveItem);
         runMenu.getItems().addAll(runItem, runStepByStep);
-        devOptionsMenu.getItems().addAll(showJavaCode);//todo remove for prod
 
-        menuBar.getMenus().addAll(fileMenu, runMenu, devOptionsMenu);
+        menuBar.getMenus().addAll(fileMenu, runMenu, settingsMenu);
+        if (settings.isDevMode()) {
+            menuBar.getMenus().add(devOptionsMenu);
+        }
+
         root.setTop(menuBar);
 
         // 4. Display
@@ -198,22 +246,25 @@ public class UI extends Application {
         stage.show();
     }
 
+    public static Language getLanguage()
+    {
+        return settings.getLanguage();
+    }
+
     public static void main(String[] args) {
         launch(args);
     }
 
     /**
      * Inner class representing the interactive terminal.
-     * It redirects System.out/err to the TextArea and pipes user input to System.in.
+     * Redirects System.out/err to the TextArea and pipes user input to System.in.
      */
-
     private static class InteractiveConsole extends TextArea {
         private int inputStart = 0;
         private final PipedOutputStream userOut;
         private boolean isActive = false;
 
-        public void setInputState(boolean isActive)
-        {
+        public void setInputState(boolean isActive) {
             Platform.runLater(() -> {
                 this.isActive = isActive;
                 this.setEditable(isActive); // Native JavaFX lock
@@ -230,28 +281,50 @@ public class UI extends Application {
             setStyle("-fx-font-family: 'Consolas', monospace; -fx-background-color: #2b2b2b; -fx-control-inner-background: #2b2b2b; -fx-text-fill: #a9b7c6; -fx-font-size: 14px;");
             setWrapText(true);
 
-            // A buffered OutputStream that prevents JavaFX thread starvation
+            // UTF-8 safe OutputStream that avoids splitting multi-byte characters or starving the FX thread
             OutputStream uiOut = new OutputStream() {
-                private final StringBuilder buffer = new StringBuilder();
+                private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
                 @Override
-                public void write(int b) {
-                    buffer.append((char) b);
-                    // Only flush to the UI when a line completes
+                public synchronized void write(int b) {
+                    buffer.write(b);
                     if (b == '\n') {
                         flushToUI();
                     }
                 }
 
                 @Override
-                public void write(byte[] b, int off, int len) {
-                    buffer.append(new String(b, off, len));
-                    flushToUI(); // Flush immediately for bulk writes
+                public synchronized void write(byte[] b, int off, int len) {
+                    buffer.write(b, off, len);
+                    flushToUI();
                 }
 
                 private void flushToUI() {
-                    String text = buffer.toString();
-                    buffer.setLength(0); // Clear the buffer
+                    byte[] bytes = buffer.toByteArray();
+                    if (bytes.length == 0) return;
+
+                    // Hold back any incomplete trailing multi-byte UTF-8 sequence
+                    int validLen = bytes.length;
+                    for (int i = 1; i <= 3 && i <= bytes.length; i++) {
+                        int b = bytes[bytes.length - i] & 0xFF;
+                        if ((b & 0x80) == 0) {
+                            break;
+                        } else if ((b & 0xC0) == 0xC0) {
+                            int expectedLen = ((b & 0xE0) == 0xC0) ? 2 : ((b & 0xF0) == 0xE0) ? 3 : 4;
+                            if (i < expectedLen) {
+                                validLen = bytes.length - i;
+                            }
+                            break;
+                        }
+                    }
+
+                    if (validLen == 0) return;
+
+                    String text = new String(bytes, 0, validLen, StandardCharsets.UTF_8);
+                    buffer.reset();
+                    if (validLen < bytes.length) {
+                        buffer.write(bytes, validLen, bytes.length - validLen);
+                    }
 
                     Platform.runLater(() -> {
                         appendText(text);
@@ -260,14 +333,13 @@ public class UI extends Application {
                 }
             };
 
-            PrintStream outStream = new PrintStream(uiOut, true);
+            PrintStream outStream = new PrintStream(uiOut, true, StandardCharsets.UTF_8);
             System.setOut(outStream);
             System.setErr(outStream);
 
             // Intercept keystrokes for the interactive prompt
             addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-                if (! isActive)
-                {
+                if (!isActive) {
                     return;
                 }
 
@@ -285,14 +357,14 @@ public class UI extends Application {
                     appendText("\n");
                     inputStart = getLength();
                     try {
-                        // Send the typed string into the PipedOutputStream
-                        userOut.write((input + "\n").getBytes());
+                        // Send the typed string into the PipedOutputStream using explicit UTF-8
+                        userOut.write((input + "\n").getBytes(StandardCharsets.UTF_8));
                         userOut.flush();
                     } catch (IOException ex) {
-                        // The subprocess has terminated and closed its input stream
-                        if (ex.getMessage().contains("Read end dead") || ex.getMessage().contains("Pipe closed")) {
+                        String msg = ex.getMessage();
+                        if (msg != null && (msg.contains("Read end dead") || msg.contains("Pipe closed"))) {
                             Platform.runLater(() -> {
-                                appendText("[Το πρόγραμμα έχει τερματίσει. Αδυναμία εισαγωγής δεδομένων.]\n");
+                                appendText(UILocaleClass.get(UILocaleClass.Text.CONSOLE_PROCESS_ENDED));
                                 inputStart = getLength();
                             });
                         } else {

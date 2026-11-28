@@ -6,10 +6,11 @@ import java.util.Map;
 
 public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
 {
+    private enum SubprogramKind { FUNCTION, PROCEDURE }
 
     private Map<String, String> symbolTable = new HashMap<>();
     private Map<String, String> symbolTableSubroutines = new HashMap<>();
-    private Map<String, String> subprogramNameTable = new HashMap<>();
+    private Map<String, SubprogramKind> subprogramNameTable = new HashMap<>();
     private boolean inSubprogram = false;
 
     @Override
@@ -19,7 +20,7 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
 
         if (programName == null)
         {
-            throw new TranspilationException("Το πρόγραμμα δεν γίνεται να μην έχει όνομα.");
+            throw new TranspilationException(TranspilerLocaleClass.Error.MISSING_PROGRAM_NAME);
         }
 
         StringBuilder mainCode = new StringBuilder();// inside here we will put the translated java code
@@ -54,8 +55,8 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
         StringBuilder fileCode = new StringBuilder();
 
         fileCode.append( "import java.util.Scanner;\n\n" +
-                            "public class " + programName + "\n{\n\n" +
-                            "static Scanner scanner = new Scanner(System.in);\n\n");
+                "public class " + programName + "\n{\n\n" +
+                "static Scanner scanner = new Scanner(System.in);\n\n");
 
         for ( GlwssaParser.SubprogramContext subPrCtx : ctx.subprogram() )
         {
@@ -146,7 +147,10 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
 
             boolean alreadyExists = inSubprogram ? symbolTableSubroutines.containsKey(varName) : symbolTable.containsKey(varName);
             if (alreadyExists) {
-                throw new TranspilationException("Το αναγνωριστικό '" + varDefCtx.ID().getText() + "' έχει ήδη δηλωθεί.");
+                throw new TranspilationException(
+                        TranspilerLocaleClass.Error.IDENTIFIER_ALREADY_DECLARED,
+                        varDefCtx.ID().getText()
+                );
             }
 
             if (varDefCtx.NUMBER() != null && !varDefCtx.NUMBER().isEmpty())
@@ -228,17 +232,20 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
             String varName = Utils.toGreeklish(ctx.ID().getText());
             String type = resolveVariableType(varName);
 
-            if ( type != null && type.startsWith("Ref") )
+            if ( type == null )
+            {
+                throw new TranspilationException(
+                        TranspilerLocaleClass.Error.UNDECLARED_VARIABLE,
+                        ctx.ID().getText()
+                );
+            }
+
+            if ( type.startsWith("Ref") )
             {
                 target = varName + ".value";
             }else
             {
                 target = varName;
-            }
-
-            if (resolveVariableType(varName) == null)
-            {
-                throw new TranspilationException("Η μεταβλητή " + ctx.ID().getText() + " δεν υπάρχει");
             }
         }else // if ID is null then the target is an array
         {
@@ -318,7 +325,10 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
             }
             else
             {
-                throw new TranspilationException("Δεν επιτρέπεται η χρήση του τελεστή '" + operator + "' σε μεταβλητές τύπου ΧΑΡΑΚΤΗΡΕΣ. Η σύγκριση επιτρέπεται μόνο με '=' και '<>'.");
+                throw new TranspilationException(
+                        TranspilerLocaleClass.Error.INVALID_STRING_OPERATOR,
+                        operator
+                );
             }
         }
 
@@ -380,6 +390,7 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
 
             String target;     // The literal Java text to assign to (e.g., "a" or "A[(v) - 1]")
             String lookupName; // The base name for the symbol table (e.g., "a" or "A")
+            String rawName;    // Original source identifier for error reporting
 
             if (child instanceof GlwssaParser.Array_accessContext) {
                 // Intercept array access logic
@@ -389,17 +400,22 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
                 target = visit(arrCtx);
 
                 // For the symbol table, we only want the array's root name (e.g., "A")
-                lookupName = Utils.toGreeklish(arrCtx.ID().getText());
+                rawName = arrCtx.ID().getText();
+                lookupName = Utils.toGreeklish(rawName);
             } else {
                 // It is a standard ID token
-                target = Utils.toGreeklish(child.getText());
+                rawName = child.getText();
+                target = Utils.toGreeklish(rawName);
                 lookupName = target;
             }
 
             String javaType = resolveVariableType(lookupName);
 
             if (javaType == null) {
-                throw new RuntimeException("SEMANTIC ERROR: Variable '" + lookupName + "' used in ΔΙΑΒΑΣΕ but was never declared in ΜΕΤΑΒΛΗΤΕΣ.");
+                throw new TranspilationException(
+                        TranspilerLocaleClass.Error.UNDECLARED_VARIABLE_IN_READ,
+                        rawName
+                );
             }
 
             if (javaType.startsWith("Ref")) {
@@ -635,7 +651,7 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
 
         if(step.equals("0"))
         {
-            throw new TranspilationException("Το βήμα δεν μπορεί να είναι 0.");//todo
+            throw new TranspilationException(TranspilerLocaleClass.Error.FOR_STEP_CANNOT_BE_ZERO);
         }
 
         try {
@@ -689,9 +705,12 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
         String arrayName = Utils.toGreeklish(ctx.ID().getText());
         arrayAccessCode.append(arrayName);
 
-        if (!symbolTable.containsKey(arrayName))
+        if (resolveVariableType(arrayName) == null)
         {
-            throw new TranspilationException("Δεν υπάρχει πίνακας με όνομα " + ctx.ID().getText());
+            throw new TranspilationException(
+                    TranspilerLocaleClass.Error.UNDECLARED_ARRAY,
+                    ctx.ID().getText()
+            );
         }
 
         for ( GlwssaParser.ExprContext exprContext : ctx.expr() )
@@ -735,7 +754,10 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
                 String greeklishName = Utils.toGreeklish(rawFunctionName);
                 if (!subprogramNameTable.containsKey(greeklishName))
                 {
-                    throw new TranspilationException("Δεν υπάρχει συνάρτηση με όνομα " + rawFunctionName);
+                    throw new TranspilationException(
+                            TranspilerLocaleClass.Error.UNDECLARED_FUNCTION,
+                            rawFunctionName
+                    );
                 }
 
                 yield greeklishName + "(" + joinedArgs + ")";
@@ -754,9 +776,12 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
         String glwssaReturnType = ctx.RETURN_TYPE_KW().getText();
 
         if (subprogramNameTable.containsKey(functionName)) {
-            throw new TranspilationException("Έχει ήδη δηλωθεί " + subprogramNameTable.get(functionName) + " με όνομα " + ctx.ID().getText());
+            TranspilerLocaleClass.Error err = (subprogramNameTable.get(functionName) == SubprogramKind.FUNCTION)
+                    ? TranspilerLocaleClass.Error.DUPLICATE_SUBPROGRAM_FUNCTION
+                    : TranspilerLocaleClass.Error.DUPLICATE_SUBPROGRAM_PROCEDURE;
+            throw new TranspilationException(err, ctx.ID().getText());
         }
-        subprogramNameTable.put(functionName, "συνάρτηση");
+        subprogramNameTable.put(functionName, SubprogramKind.FUNCTION);
 
         String javaReturnType = switch (glwssaReturnType) {
             case "ΑΚΕΡΑΙΑ" -> "int";
@@ -865,9 +890,12 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
         String procedureName = Utils.toGreeklish(ctx.ID().getText());
 
         if (subprogramNameTable.containsKey(procedureName)) {
-            throw new TranspilationException("Έχει ήδη δηλωθεί " + subprogramNameTable.get(procedureName) + " με όνομα " + ctx.ID().getText());
+            TranspilerLocaleClass.Error err = (subprogramNameTable.get(procedureName) == SubprogramKind.FUNCTION)
+                    ? TranspilerLocaleClass.Error.DUPLICATE_SUBPROGRAM_FUNCTION
+                    : TranspilerLocaleClass.Error.DUPLICATE_SUBPROGRAM_PROCEDURE;
+            throw new TranspilationException(err, ctx.ID().getText());
         }
-        subprogramNameTable.put(procedureName, "διαδικασία");
+        subprogramNameTable.put(procedureName, SubprogramKind.PROCEDURE);
 
         Map<String, String> rawTypes = new HashMap<>();
         if (ctx.declarations() != null) {
@@ -968,11 +996,17 @@ public class GlwssaPlusPlusTranspiler extends GlwssaBaseVisitor<String>
         String procName = Utils.toGreeklish(ctx.ID().getText());
 
         if (!subprogramNameTable.containsKey(procName)) {
-            throw new TranspilationException("Δεν υπάρχει διαδικασία με όνομα '" + ctx.ID().getText() + "'.");
+            throw new TranspilationException(
+                    TranspilerLocaleClass.Error.UNDECLARED_PROCEDURE,
+                    ctx.ID().getText()
+            );
         }
 
-        if ("συνάρτηση".equals(subprogramNameTable.get(procName))) {
-            throw new TranspilationException("Η συνάρτηση '" + ctx.ID().getText() + "' δεν μπορεί να κληθεί με την εντολή ΚΑΛΕΣΕ.");
+        if (subprogramNameTable.get(procName) == SubprogramKind.FUNCTION) {
+            throw new TranspilationException(
+                    TranspilerLocaleClass.Error.CANNOT_CALL_FUNCTION_WITH_KALESE,
+                    ctx.ID().getText()
+            );
         }
 
         callCode.append(procName).append("(");
