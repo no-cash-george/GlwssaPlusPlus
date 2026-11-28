@@ -20,14 +20,17 @@ jobs:
           - name: linux
             os: ubuntu-latest
             type: deb
+            icon: glwssapp-ide/icons/icon.png
             extra: --linux-shortcut --linux-menu-group Development
           - name: windows
             os: windows-latest
             type: exe
+            icon: glwssapp-ide/icons/icon.ico
             extra: --win-menu --win-shortcut --win-dir-chooser
           - name: macos
             os: macos-latest   # Apple Silicon (arm64)
             type: dmg
+            icon: glwssapp-ide/icons/icon.icns
             extra: ""
 
     defaults:
@@ -69,6 +72,7 @@ jobs:
             --input input \
             --main-jar "$IDE_JAR" \
             --main-class "$MAIN_CLASS" \
+            --icon "${{ matrix.icon }}" \
             --dest dist \
             ${{ matrix.extra }}
 

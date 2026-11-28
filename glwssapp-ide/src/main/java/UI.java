@@ -3,12 +3,15 @@ import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
 import javafx.scene.input.*;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.LineNumberFactory;
 
+import javax.imageio.ImageIO;
+import java.awt.Taskbar;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
@@ -237,17 +240,39 @@ public class UI extends Application {
 
         root.setTop(menuBar);
 
-        // 4. Display
+        // 4. Display & Application Icons
         Scene scene = new Scene(root, 800, 600);
         scene.getStylesheets().add(getClass().getResource("ide.css").toExternalForm());
+
+        // Window title bar & taskbar icon (Windows / Linux)
+        try (InputStream iconStream = getClass().getResourceAsStream("/icon.png")) {
+            if (iconStream != null) {
+                stage.getIcons().add(new Image(iconStream));
+            }
+        } catch (IOException ignored) {
+        }
+
+        // Dock icon (macOS runtime)
+        try {
+            if (Taskbar.isTaskbarSupported()) {
+                Taskbar taskbar = Taskbar.getTaskbar();
+                if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                    try (InputStream dockStream = getClass().getResourceAsStream("/icon.png")) {
+                        if (dockStream != null) {
+                            taskbar.setIconImage(ImageIO.read(dockStream));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
 
         stage.setTitle("ΓΛΩΣΣΑ++ IDE");
         stage.setScene(scene);
         stage.show();
     }
 
-    public static Language getLanguage()
-    {
+    public static Language getLanguage() {
         return settings.getLanguage();
     }
 
