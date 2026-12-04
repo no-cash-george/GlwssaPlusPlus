@@ -2,6 +2,12 @@ name: Build native installers
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Numeric version for jpackage (e.g., 1.2.0 or 1.2.0.1)"
+        required: false
+        default: "1.0.0"
+        type: string
 
 env:
   APP_NAME: GlwssaPlusPlus
@@ -55,6 +61,19 @@ jobs:
       - name: Build modules and install to local repo
         run: mvn -B -ntp clean install -DskipTests
 
+      - name: Resolve installer version
+        run: |
+          INPUT_VER="${{ inputs.version }}"
+          RAW_VERSION="${INPUT_VER:-$APP_VERSION}"
+          CLEAN_VERSION="$(echo "$RAW_VERSION" | sed -E 's/^v//; s/[-+].*$//')"
+
+          if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]; then
+            echo "Invalid jpackage version '$CLEAN_VERSION' (from '$RAW_VERSION')." >&2
+            exit 1
+          fi
+
+          echo "APP_VERSION=$CLEAN_VERSION" >> "$GITHUB_ENV"
+
       - name: Collect runtime dependencies
         run: |
           mvn -B -ntp -pl glwssapp-ide dependency:copy-dependencies \
@@ -78,6 +97,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APP_NAME }}-${{ matrix.name }}
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.name }}
           path: dist/*
           retention-days: 14
