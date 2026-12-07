@@ -23,6 +23,8 @@ public class UI extends Application {
     private File currentFile;
     private File currentJavaFile;
     private Stage primaryStage;
+    private SplitPane editorSplitPane;
+    private FlowchartPane flowchartPane;
     private static Settings settings;
 
     @Override
@@ -113,7 +115,15 @@ public class UI extends Application {
             codeArea.setStyleSpans(0, GlwssaHighlighter.computeHighlighting(newText));
         });
 
-        // 2. Setup Resizable Console Pane
+        // 2. Setup Horizontal Editor / Flowchart SplitPane & Vertical Console SplitPane
+        editorSplitPane = new SplitPane(codeArea);
+        editorSplitPane.setOrientation(Orientation.HORIZONTAL);
+
+        flowchartPane = new FlowchartPane(
+                () -> flowchartPane.renderFromCode(codeArea.getText()),
+                this::toggleFlowchart
+        );
+
         try {
             consoleArea = new InteractiveConsole();
             consoleArea.setInputState(false);
@@ -123,8 +133,8 @@ public class UI extends Application {
 
         SplitPane splitPane = new SplitPane();
         splitPane.setOrientation(Orientation.VERTICAL);
-        splitPane.getItems().addAll(codeArea, consoleArea);
-        splitPane.setDividerPositions(0.75); // 75% for code, 25% for terminal
+        splitPane.getItems().addAll(editorSplitPane, consoleArea);
+        splitPane.setDividerPositions(0.75); // 75% for code/flowchart, 25% for terminal
 
         root.setCenter(splitPane);
 
@@ -154,6 +164,9 @@ public class UI extends Application {
         openItem.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
         openItem.setOnAction(e -> {
             currentFile = Backend.openFile(currentFile, primaryStage, codeArea);
+            if (editorSplitPane.getItems().contains(flowchartPane)) {
+                flowchartPane.renderFromCode(codeArea.getText());
+            }
         });
 
         MenuItem saveItem = new MenuItem();
@@ -170,6 +183,11 @@ public class UI extends Application {
         MenuItem runStepByStep = new MenuItem();
         runStepByStep.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_RUN_STEP));
         runStepByStep.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCodeCombination.ALT_DOWN, KeyCombination.SHORTCUT_DOWN));
+
+        MenuItem flowchartItem = new MenuItem();
+        flowchartItem.textProperty().bind(UILocaleClass.bind(UILocaleClass.Text.ITEM_FLOWCHART));
+        flowchartItem.setAccelerator(new KeyCodeCombination(KeyCode.F, KeyCombination.SHIFT_DOWN, KeyCombination.SHORTCUT_DOWN));
+        flowchartItem.setOnAction(e -> toggleFlowchart());
 
         runItem.setOnAction(e -> {
             File savedFile = Backend.saveFile(currentFile, primaryStage, codeArea);
@@ -231,7 +249,7 @@ public class UI extends Application {
         settingsMenu.getItems().addAll(toggleLanguage, toggleDevMode);
 
         fileMenu.getItems().addAll(openItem, saveItem);
-        runMenu.getItems().addAll(runItem, runStepByStep);
+        runMenu.getItems().addAll(runItem, runStepByStep, new SeparatorMenuItem(), flowchartItem);
 
         menuBar.getMenus().addAll(fileMenu, runMenu, settingsMenu);
         if (settings.isDevMode()) {
@@ -270,6 +288,16 @@ public class UI extends Application {
         stage.setTitle("ΓΛΩΣΣΑ++ IDE");
         stage.setScene(scene);
         stage.show();
+    }
+
+    private void toggleFlowchart() {
+        if (editorSplitPane.getItems().contains(flowchartPane)) {
+            editorSplitPane.getItems().remove(flowchartPane);
+        } else {
+            flowchartPane.renderFromCode(codeArea.getText());
+            editorSplitPane.getItems().add(flowchartPane);
+            editorSplitPane.setDividerPositions(0.55);
+        }
     }
 
     public static Language getLanguage() {
