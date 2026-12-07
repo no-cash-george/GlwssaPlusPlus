@@ -4,7 +4,7 @@
 
 Αντί για αντικαταστάσεις κειμένου ή regular expressions, το project υλοποιεί πραγματικό compiler pipeline με λεκτική, συντακτική και σημασιολογική ανάλυση.
 
-📖 [Εγχειρίδιο της ΓΛΩΣΣΑΣ](https://alkisg.mysch.gr/%CE%93%CE%9B%CE%A9%CE%A3%CE%A3%CE%91/) · 🔧 [Οδηγίες Build](Build-Tutorial.md) · 📦 [Λήψη εγκαταστάτη](https://github.com/no-cash-george/GlwssaPlusPlus/releases)
+📖 [Εγχειρίδιο της ΓΛΩΣΣΑΣ](https://alkisg.mysch.gr/%CE%93%CE%9B%CE%A9%CE%A3%CE%A3%CE%91/) · ⬇ [Οδηγίες εγκατάστασης]() · 🔧 [Οδηγίες Build](Build-Tutorial.md) · 📦 [Λήψη εγκαταστάτη](https://github.com/no-cash-george/GlwssaPlusPlus/releases) 
 
 > Το project βρίσκεται σε ενεργή ανάπτυξη. Αν εντοπίσεις σφάλμα, άνοιξε ένα [Issue](https://github.com/no-cash-george/GlwssaPlusPlus/issues).
 
