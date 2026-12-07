@@ -111,7 +111,10 @@ public final class UILocaleClass {
         RUNNER_REFLECTION_ERROR(
                 "ERROR: Unexpected issue during Reflection execution.",
                 "ΣΦΑΛΜΑ: Απροσδόκητο πρόβλημα κατά την εκτέλεση μέσω Reflection."
-        );
+        ),
+        ITEM_FLOWCHART("Generate Flowchart", "Διάγραμμα Ροής")
+        ;
+
 
         private final String en;
         private final String gr;
