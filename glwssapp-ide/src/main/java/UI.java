@@ -49,7 +49,7 @@ public class UI extends Application {
                 "ΧΑΡΑΚΤΗΡΕΣ", "ΛΟΓΙΚΕΣ"
         );
 
-        settings = new Settings(Language.EN, true);
+        settings = new Settings(Language.GR, false);
         UILocaleClass.setLanguage(settings.getLanguage());
 
         this.primaryStage = stage;
